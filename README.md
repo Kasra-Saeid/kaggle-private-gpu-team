@@ -11,16 +11,16 @@ Codex builds a notebook from your training code. You review it, import it into a
 ```mermaid
 flowchart TD
     A["Codex prepares your notebook"] -->|"You review and launch it"| B["Private GPU training on Kaggle"]
-    B -->|"Saves checkpoints and status"| C[("Google Drive<br/>One folder per project")]
+    B -->|"Updates one ZIP per run"| C[("Google Drive<br/>One folder per project")]
     C -->|"Latest verified checkpoint"| D["Resume training later"]
     C -->|"Run status"| E["Google Apps Script<br/>Checks every 5 minutes"]
     E --> F["Email alerts<br/>Finished, failed or missing updates"]
 ```
 
-**When can I turn off my laptop?** Once the saved run is active on Kaggle, check that the first status file and checkpoint ZIP have appeared in Drive. You can then close Codex and turn off your laptop. Kaggle continues training and Google Apps Script keeps monitoring the run. Kaggle's runtime and GPU limits still apply.
+**When can I turn off my laptop?** Once the saved run is active on Kaggle, check that the Drive ZIP contains last.pt and its description shows saved_epoch of at least 1. You can then close Codex and turn off your laptop. Kaggle continues training and Google Apps Script keeps monitoring the run. Kaggle's runtime and GPU limits still apply.
 
 - **Automatic backups.** The first run creates a separate Drive folder for each project. If training stops, you can resume from the last verified checkpoint.
-- **Email alerts.** Once enabled, Google Apps Script reads the status file every five minutes. It emails you when training reports completion or failure, warns about backup problems, and flags a run as unknown after 45 minutes without an update. If training stops before it writes the first status file, the monitor cannot send an alert.
+- **Email alerts.** Once enabled, Google Apps Script reads the ZIP description every five minutes. It emails you when training reports completion or failure, warns about backup problems, and flags a run as unknown after 45 minutes without an update. If training stops before it writes the first status update, the monitor cannot send an alert.
 - **Simple GPU jobs.** For a standalone Python script, you can skip Google setup. Review the script and approve a private Kaggle run with Internet access disabled. Download the results from Kaggle when the job finishes.
 
 ## Install with one Codex prompt
@@ -123,7 +123,7 @@ For script-only use you are done. To test a real job, replace `preview` with `ru
 
 Create a private [Apps Script project](https://script.google.com/home/projects/create) under the same account. Click **Copy monitor script** in the local dialog, replace the default script, save, select **install** and run it once. Review permissions carefully. Apps Script uses DriveApp separately from the desktop app and can request broader Drive access. No deployment is needed.
 
-Check for a test email. The trigger scans project folders every five minutes and emails the account running the script. A missing heartbeat for 45 minutes produces an unknown-state alert. A failure before the first status file cannot trigger an alert. Check Kaggle separately for final output. To stop alerts, delete the monitor trigger under Triggers.
+Check for a test email. The trigger scans project folders every five minutes and emails the account running the script. A missing heartbeat for 45 minutes produces an unknown-state alert. A failure before the first status update cannot trigger an alert. Check Kaggle separately for final output. To stop alerts, delete the monitor trigger under Triggers.
 
 ### 4. Build a private notebook
 
@@ -133,20 +133,20 @@ Windows PowerShell
 
 ```powershell
 Copy-Item "$skill/scripts/demo.py" ./demo.py
-& $python -I "$skill/scripts/build.py" ./demo.py --project "$PWD"
+& $python -I "$skill/scripts/build.py" ./demo.py --project "$PWD" --experiment-name linear-sum-adam
 ```
 
 macOS or Linux
 
 ```bash
 cp "$skill/scripts/demo.py" ./demo.py
-"$python" -I "$skill/scripts/build.py" ./demo.py --project "$PWD"
+"$python" -I "$skill/scripts/build.py" ./demo.py --project "$PWD" --experiment-name linear-sum-adam
 ```
 
 1. In [Kaggle Code](https://www.kaggle.com/code), create a private notebook and import demo.ipynb. Check visibility, GPU and Internet On.
 2. Open Add-ons → Secrets. Once per account, create **CODEX_DRIVE**. Use **Copy CODEX_DRIVE secret** in the desktop dialog and paste only into the Secret value field. Save, attach it to this notebook and close the dialog. Clear the clipboard. Any code in an attached notebook can access the secret. Review all cells and dependencies.
 3. Run `Invoke-TeamGpu remember-drive` after confirming setup. This saves a local preference for that Kaggle account. Google credentials stay out of the skill. The secret contains a refresh token and is stored in Kaggle Secrets.
-4. Optional live test consumes quota. Choose **Save Version → Save & Run All** yourself. The first cloud run creates the project folder automatically. Look for a status JSON and ZIP there. At completion expect `saved_epoch` of 3 and, if enabled, email. Verify a backup before relying on it.
+4. Optional live test consumes quota. Choose **Save Version → Save & Run All** yourself. The first cloud run creates the project folder automatically. Look for one linear-sum-adam ZIP there. Read its description for live status. At completion expect `saved_epoch` of 3 and, if enabled, email. Verify a backup before relying on it.
 
 ## Later projects
 
@@ -169,9 +169,15 @@ New folders inherit their parent's permissions. Review sharing in Drive. Other p
 
 Start with [demo.py](scripts/demo.py). Use `Training(model, optimizer, scheduler, scaler, config=...)` as a context manager. Call `job.ping()` during long loops and `job.epoch(epoch, score, loss=...)` after each completed epoch, starting at 1. Higher scores win. Negate loss for minimization.
 
-Each run alternates two ZIP files. Sync occurs after the first epoch, at completed epochs after roughly 15 minutes and on normal context exit. The limit is 2.4 GB per archive with 1.5 GB extra Drive headroom. Older runs and file revisions may use additional storage. Never put secrets in logs or configuration.
+Codex chooses a short English name from the task, model and variant when building the notebook. For manual builds, pass `--experiment-name` with up to 72 lowercase ASCII letters, digits and separating hyphens. Keep names free of private information. No external AI key is needed.
 
-To resume, use the last verified archive referenced by the status JSON. Extract it into a new trusted directory and attach it privately in Kaggle. Recreate the same model, optimizer, scheduler and scaler. Inside the context use `start = job.restore(folder)` and continue from start. Mid-epoch progress, data loader state and NumPy state are not restored.
+For example, `linear-sum-adam__2026-12-23_21-43-19_Tehran__a1b2c3d4e5f6.zip` includes the Tehran start time and a unique run ID. Each new training run creates one ZIP in the project folder, even on a same-second rerun. The initial ZIP contains configuration and status only. All later saves update the same file. The ZIP contains status.json from the snapshot, metrics, checkpoints, final results on exit and training.log if supplied. Write extra reviewed outputs under `job.artifacts` before exit, for example `fig.savefig(job.artifacts / "loss.png")`. Files elsewhere in the workspace are excluded.
+
+**Upgrading existing projects.** Rebuild notebooks with the updated helper. For existing email alerts, keep the current FOLDER constant and install function in Apps Script. Replace everything from `function monitor()` onward in the original team script with the corresponding section of [Monitor.gs](scripts/Monitor.gs) and save. Keep the existing trigger. The new monitor also reads legacy JSON files. The old monitor cannot detect new ZIPs.
+
+Checkpoint sync occurs after the first epoch, at completed epochs after roughly 15 minutes and on normal context exit. The limit is 2.4 GB per archive with 1.5 GB extra Drive headroom. Older runs and file revisions may use additional storage. Never put secrets in logs or configuration.
+
+To resume, use the verified ZIP linked from the email or identified by saved_epoch in its Drive description. Extract it into a new trusted directory and attach it privately in Kaggle. Recreate the same model, optimizer, scheduler and scaler. Inside the context use `start = job.restore(folder)` and continue from start. Mid-epoch progress, data loader state and NumPy state are not restored.
 
 ## Maintenance and troubleshooting
 

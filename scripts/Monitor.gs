@@ -20,14 +20,29 @@ function monitor() {
     }
   } finally { lock.releaseLock(); }
 }
+function readRunStatus(f) {
+  const name=f.getName();
+  try {
+    if (/__\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_Tehran__[a-f0-9]{12}\.zip$/.test(name)) {
+      const raw=f.getDescription();
+      if (!raw || raw.length>16384) return;
+      const d=JSON.parse(raw);
+      if (d.archive!==name || !/^train-[a-f0-9]{12}$/.test(d.run) ||
+          !name.endsWith('__'+d.run.slice(6)+'.zip') || (d.backup && d.backup!==f.getId())) return;
+      return d;
+    }
+    // Older notebooks still write a small JSON file.
+    if (/^train-[a-f0-9]{12}\.json$/.test(name) && f.getSize() && f.getSize()<=16384) {
+      const d=JSON.parse(f.getBlob().getDataAsString());
+      if (d.run+'.json'===name) return d;
+    }
+  } catch (_) { return; }
+}
 function scanProject(project, props) {
     const files=project.getFiles();
     while(files.hasNext()) {
-      const f=files.next();
-      if(!/^train-[a-f0-9]{12}\.json$/.test(f.getName()) || !f.getSize() || f.getSize()>16384) continue;
-      let d;
-      try { d=JSON.parse(f.getBlob().getDataAsString()); } catch (_) { continue; }
-      if(d.run+'.json'!==f.getName()) continue;
+      const d=readRunStatus(files.next());
+      if (!d) continue;
       let state=d.state;
       if(state==='running') {
         if(Date.now()/1000-d.updated>2700) state='unknown - no heartbeat for 45 minutes';
@@ -35,12 +50,12 @@ function scanProject(project, props) {
         else { props.deleteProperty(d.run); continue; }
       }
       if(props.getProperty(d.run)===state) continue;
-      const body=[project.getName(),'PyTorch training: '+state,'Epoch: '+d.epoch,'Best score: '+(d.best ?? '-'),
+      const body=[project.getName(),d.archive||d.run,'PyTorch training: '+state,'Epoch: '+d.epoch,'Best score: '+(d.best ?? '-'),
         'Verified Drive epoch: '+(d.saved_epoch ?? 'none'),d.warning||'',d.error||'',
         d.backup?'https://drive.google.com/open?id='+d.backup:'',
         'https://drive.google.com/drive/folders/'+project.getId(),
         'Check Kaggle for final kernel and output status.'].join('\n');
-      MailApp.sendEmail(Session.getEffectiveUser().getEmail(),'Kaggle '+d.run+' | '+state,body);
+      MailApp.sendEmail(Session.getEffectiveUser().getEmail(),'Kaggle '+(d.archive||d.run)+' | '+state,body);
       props.setProperty(d.run,state);
     }
 }

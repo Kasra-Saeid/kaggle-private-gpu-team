@@ -182,14 +182,15 @@ class TeamTests(unittest.TestCase):
             secret.assert_called_with("CODEX_SHARED_FOLDER")
 
     def test_notebook_is_clean_and_exclusive(self):
-        build.build(self.script, self.root, self.root)
+        build.build(self.script, self.root, self.root, experiment_name="linear-sum-adam")
         cells = json.loads(self.script.with_suffix(".ipynb").read_text())["cells"]
+        self.assertIn('EXPERIMENT_NAME = "linear-sum-adam"', "".join(cells[0]["source"]))
         self.assertEqual(len(cells), 2)
         for cell in cells:
             self.assertEqual(cell["outputs"], [])
             compile("".join(cell["source"]), "cell", "exec")
         with self.assertRaises(FileExistsError):
-            build.build(self.script, self.root, self.root)
+            build.build(self.script, self.root, self.root, experiment_name="linear-sum-adam")
 
 
 if __name__ == "__main__":

@@ -20,3 +20,5 @@
 !/tests/
 !/tests/test_team.py
 !/scripts/bootstrap.py
+!/tests/check_archive.py
+!/tests/check_monitor.cjs

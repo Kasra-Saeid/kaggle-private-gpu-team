@@ -1,11 +1,29 @@
 """Append trusted training code below this file in a private Kaggle notebook."""
 import re
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import csv, hashlib, json, os, random, time, uuid, zipfile
 from pathlib import Path
 import requests
 import torch
 
 ROOT = "https://www.googleapis.com/drive/v3/files"
+# Codex sets this when building the notebook. Each execution gets its own timestamp and ID.
+EXPERIMENT_NAME = globals().get("EXPERIMENT_NAME")
+
+def experiment_slug(name):
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:72].rstrip("-")
+    if not slug:
+        raise ValueError("Use a short descriptive experiment name in English")
+    return slug
+
+def tehran_now():
+    try:
+        tz = ZoneInfo("Asia/Tehran")
+    except ZoneInfoNotFoundError:
+        tz = timezone(timedelta(hours=3, minutes=30))
+    return datetime.now(tz)
+
 class Drive:
     def __init__(self):
         from kaggle_secrets import UserSecretsClient
@@ -85,13 +103,14 @@ class Drive:
 
     def file(self,name):
         if name not in self.ids:
-            self.ids[name]=self.call("POST",ROOT,json={"name":name,"parents":[self.folder]}).json()["id"]
+            self.ids[name]=self.call("POST",ROOT,json={"name":name,"parents":[self.folder],"mimeType":"application/zip"}).json()["id"]
         return self.ids[name]
 
     def status(self,info):
         self.check_folder()
-        self.call("PATCH",ROOT.replace("/drive/","/upload/drive/")+"/"+self.file(info["run"]+".json")+"?uploadType=media",
-                  data=json.dumps(info).encode(),headers={"Content-Type":"application/json"})
+        # Updating metadata leaves the ZIP bytes untouched. Monitor.gs reads this field.
+        fid = self.ids[info["archive"]]
+        self.call("PATCH", ROOT+"/"+fid, json={"description":json.dumps(info)})
 
     def upload(self,name,path):
         self.check_folder()
@@ -119,15 +138,22 @@ class Drive:
         return fid
 
 class Training:
-    def __init__(self,model,optimizer,scheduler=None,scaler=None,*,config=None,drive=None,root="/kaggle/working"):
+    def __init__(self,model,optimizer,scheduler=None,scaler=None,*,experiment_name=None,config=None,drive=None,root="/kaggle/working"):
         self.parts=dict(model=model,optimizer=optimizer,scheduler=scheduler,scaler=scaler)
-        self.folder=Path(root)/("train-"+uuid.uuid4().hex[:12])
+        started = tehran_now()
+        name = experiment_slug(experiment_name or EXPERIMENT_NAME or
+                               f"{type(model).__name__}-{type(optimizer).__name__}")
+        uid = uuid.uuid4().hex[:12]
+        self.archive_name = f"{name}__{started:%Y-%m-%d_%H-%M-%S}_Tehran__{uid}.zip"
+        self.folder=Path(root)/("train-"+uid)
         self.folder.mkdir(parents=True)
-        self.info=dict(run=self.folder.name,state="running",epoch=0,backup=None)
+        self.info=dict(run=self.folder.name,state="running",epoch=0,backup=None,
+                       experiment=name,started_at=started.isoformat(timespec="seconds"),archive=self.archive_name)
         self.drive=drive if drive is not None else Drive()
         self.best=float("-inf")
         self.last_sync=self.last_ping=0
-        self.slot=0
+        self.artifacts = self.folder/"artifacts"
+        self.artifacts.mkdir()
         (self.folder/"config.json").write_text(json.dumps(config or {},ensure_ascii=False),encoding="utf8")
 
     def ping(self,force=False):
@@ -142,7 +168,8 @@ class Training:
                 if not self.last_ping: raise RuntimeError("Initial Drive check failed") from None
 
     def __enter__(self):
-        self.ping(True)
+        print("Drive ZIP:", self.archive_name, flush=True)
+        self.sync()
         return self
 
     def epoch(self,n,score,**metrics):
@@ -168,18 +195,28 @@ class Training:
         else: self.ping()
 
     def sync(self):
-        if not (self.folder/"last.pt").exists(): return
         archive=self.folder/"snapshot.tmp"
         try:
             with zipfile.ZipFile(archive,"w",allowZip64=True) as z:
                 for name in ("last.pt","best.pt","metrics.csv","config.json","results.json","training.log"):
                     if (self.folder/name).is_file(): z.write(self.folder/name,name)
+                for path in sorted(self.artifacts.rglob("*")):
+                    if path.is_symlink() or not path.resolve().is_relative_to(self.artifacts.resolve()):
+                        raise ValueError("Artifacts must be local files")
+                    if path.is_file(): z.write(path,path.relative_to(self.folder))
+                snapshot = {k:self.info[k] for k in ("run","archive","experiment","started_at","state","epoch","best","error") if k in self.info}
+                snapshot["updated"] = int(time.time())
+                z.writestr("status.json",json.dumps(snapshot,indent=2))
             for attempt in range(3):
                 try:
-                    fid=self.drive.upload(f"{self.folder.name}-{self.slot}.zip",archive)
-                    self.info.update(backup=fid,saved_epoch=self.info["epoch"],warning="")
-                    self.slot=1-self.slot
-                    self.last_sync=time.time()
+                    fid=self.drive.upload(self.archive_name,archive)
+                    self.info.pop("warning",None)
+                    self.info["backup"]=fid
+                    if (self.folder/"last.pt").is_file():
+                        self.info["saved_epoch"]=self.info["epoch"]
+                        self.last_sync=time.time()
+                    elif self.info["state"]!="running":
+                        self.info["warning"]="No completed epoch"
                     break
                 except Exception as e:
                     self.info["warning"]="Drive upload failed: "+type(e).__name__
@@ -206,8 +243,9 @@ class Training:
     def __exit__(self,kind,exc,tb):
         self.info["state"]="failed" if kind else "finished"
         if kind: self.info["error"]=kind.__name__
-        if not self.info["epoch"]: self.info["warning"]="No completed epoch"
         (self.folder/"results.json").write_text(json.dumps({k:self.info.get(k) for k in ("state","epoch","best","error")}))
         try: self.sync()
-        except Exception as e: self.info["warning"]="Snapshot failed: "+type(e).__name__
-        self.ping(True)
+        except Exception as e:
+            self.info["warning"]="Snapshot failed: "+type(e).__name__
+            print(self.info["warning"])
+            self.ping(True)

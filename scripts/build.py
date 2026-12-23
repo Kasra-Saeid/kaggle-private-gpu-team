@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import uuid
 
@@ -27,7 +28,9 @@ def project_id(project, data=DATA):
         db.close()
 
 
-def build(source, project, data=DATA):
+def build(source, project, data=DATA, *, experiment_name):
+    if len(experiment_name) > 72 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", experiment_name):
+        raise ValueError("Use up to 72 lowercase ASCII letters, digits and separating hyphens")
     source = Path(source).resolve(strict=True)
     if source.suffix.lower() != ".py":
         raise ValueError("Expected a Python training body")
@@ -35,7 +38,7 @@ def build(source, project, data=DATA):
     if dest.exists():
         raise FileExistsError("Choose a new body filename")
     identity = project_id(project, data)
-    parts = [f'PROJECT_ID = "{identity}"\n' + (BASE / "training.py").read_text(encoding="utf-8-sig"),
+    parts = [f'PROJECT_ID = "{identity}"\nEXPERIMENT_NAME = "{experiment_name}"\n' + (BASE / "training.py").read_text(encoding="utf-8-sig"),
              source.read_text(encoding="utf-8-sig")]
     for code in parts:
         compile(code, "cell", "exec")
@@ -52,5 +55,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
     parser.add_argument("--project", type=Path, required=True)
+    parser.add_argument("--experiment-name", required=True, help="Task, model and variant, e.g. linear-sum-adam")
     args = parser.parse_args()
-    build(args.source, args.project)
+    build(args.source, args.project, experiment_name=args.experiment_name)
