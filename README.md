@@ -1,11 +1,27 @@
 # Kaggle Private GPU Team
 
-A Codex skill for running private Kaggle GPU jobs with your own account. Install it once per desktop user and use it across projects. Everyone can use this skill in their own projects. No shared team login is required.
+**Train a PyTorch model on a Kaggle GPU, shut down your laptop, and get an email when training finishes or reports an error.** This Codex skill uses your own Kaggle and Google accounts. Install it once and reuse it across projects.
 
-| Mode | What leaves your computer | How it starts |
-| --- | --- | --- |
-| Private Python script | One reviewed script and private Kaggle metadata. Notebook Internet disabled. | You approve the upload in a desktop window. |
-| PyTorch with Drive backups | A private notebook with Internet enabled. Checkpoints and status go to a separate Drive folder for each project. Email is optional. | You attach your existing Kaggle Secret and start the notebook yourself. |
+[Install with one Codex prompt](#install-with-one-codex-prompt) · [Set up email alerts](#3-optional-email-alerts) · [Resume training](#training-and-recovery)
+
+## How it works
+
+Codex builds a notebook from your training code. You review it, import it into a **private Kaggle notebook**, enable GPU and Internet access, attach your Drive secret, and choose **Save Version → Save & Run All**. Kaggle runs the saved version in the background.
+
+```mermaid
+flowchart TD
+    A["Codex prepares your notebook"] -->|"You review and launch it"| B["Private GPU training on Kaggle"]
+    B -->|"Saves checkpoints and status"| C[("Google Drive<br/>One folder per project")]
+    C -->|"Latest verified checkpoint"| D["Resume training later"]
+    C -->|"Run status"| E["Google Apps Script<br/>Checks every 5 minutes"]
+    E --> F["Email alerts<br/>Finished, failed or missing updates"]
+```
+
+**When can I turn off my laptop?** Once the saved run is active on Kaggle, check that the first status file and checkpoint ZIP have appeared in Drive. You can then close Codex and turn off your laptop. Kaggle continues training and Google Apps Script keeps monitoring the run. Kaggle's runtime and GPU limits still apply.
+
+- **Automatic backups.** The first run creates a separate Drive folder for each project. If training stops, you can resume from the last verified checkpoint.
+- **Email alerts.** Once enabled, Google Apps Script reads the status file every five minutes. It emails you when training reports completion or failure, warns about backup problems, and flags a run as unknown after 45 minutes without an update. If training stops before it writes the first status file, the monitor cannot send an alert.
+- **Simple GPU jobs.** For a standalone Python script, you can skip Google setup. Review the script and approve a private Kaggle run with Internet access disabled. Download the results from Kaggle when the job finishes.
 
 ## Install with one Codex prompt
 
