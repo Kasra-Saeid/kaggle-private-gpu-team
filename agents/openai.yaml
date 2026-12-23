@@ -1,0 +1,3 @@
+interface:
+  display_name: "Kaggle Private GPU Team"
+  short_description: "Set up private Kaggle GPU runs and Drive backups"

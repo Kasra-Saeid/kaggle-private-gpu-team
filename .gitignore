@@ -1,0 +1,22 @@
+# Only distribute the reviewed skill, documentation and source.
+*
+!/.gitignore
+!/README.md
+!/SKILL.md
+!/requirements.txt
+!/agents/
+!/agents/openai.yaml
+!/references/
+!/references/setup.md
+!/scripts/
+!/scripts/team.py
+!/scripts/gpu.py
+!/scripts/build.py
+!/scripts/check_gpu.py
+!/scripts/connect.py
+!/scripts/demo.py
+!/scripts/Monitor.gs
+!/scripts/training.py
+!/tests/
+!/tests/test_team.py
+!/scripts/bootstrap.py
