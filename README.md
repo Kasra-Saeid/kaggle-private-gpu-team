@@ -7,6 +7,30 @@ A Codex skill for running private Kaggle GPU jobs with your own account. Install
 | Private Python script | One reviewed script and private Kaggle metadata. Notebook Internet disabled. | You approve the upload in a desktop window. |
 | PyTorch with Drive backups | A private notebook with Internet enabled. Checkpoints and status go to a separate Drive folder for each project. Email is optional. | You attach your existing Kaggle Secret and start the notebook yourself. |
 
+## Install with one Codex prompt
+
+Open Codex on your computer and paste the whole prompt below. It includes the repository link. You can skip the manual installation commands.
+
+```text
+Install this skill for my user account so I can use it across projects:
+https://github.com/Kasra-Saeid/kaggle-private-gpu-team
+
+Check my OS and prerequisites. Install the repository in
+~/.agents/skills/kaggle-private-gpu-team using Git or the ZIP download.
+Reuse any existing installation and connections. Preserve local changes.
+Read SKILL.md and references/setup.md directly and continue in this chat.
+Run the bootstrap and checks as needed. Handle the technical steps yourself.
+
+Guide me through Kaggle sign-in one step at a time. Ask whether I want
+Google Drive backups and email alerts. For each manual step, tell me what
+to click and wait for me to confirm. Leave sign-in and consent to me.
+Never ask me to paste secrets into chat. Finish with a no-upload preview,
+report what you verified and show me how to use the skill in my next project.
+Do not start a GPU job.
+```
+
+Approve local installation requests you recognize. Sign in through your own browser. If Codex asks you to restart for skill discovery, open a new session and ask it to continue setup with `$kaggle-private-gpu-team`.
+
 ## Requirements
 
 - Codex with local skills and a desktop shell. Use a separate OS account for each person.
@@ -17,7 +41,7 @@ A Codex skill for running private Kaggle GPU jobs with your own account. Install
 
 On Windows, use the [Python installer](https://www.python.org/downloads/) with Tcl/Tk, pip and the Python launcher enabled. On macOS, the python.org installer includes Tk. On Debian/Ubuntu install matching python3, python3-venv, python3-pip and python3-tk packages. Check the interpreter version before continuing.
 
-## Install once
+## Manual installation
 
 Copy the HTTPS clone URL from **Code → HTTPS** on this repository. Run one block below. If the destination exists, inspect it first. Never overwrite an unrelated skill.
 
