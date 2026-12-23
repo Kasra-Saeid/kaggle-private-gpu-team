@@ -26,6 +26,14 @@ class TeamTests(unittest.TestCase):
         self.script = self.root / "a file.py"
         self.script.write_text("print(123)")
 
+    def test_first_login_help_in_clean_profile(self):
+        with patch.dict(os.environ):
+            team.isolate(self.root)
+            help_text = team.cli("auth", "login", "--help", capture_output=True, timeout=45)
+            self.assertEqual(help_text.returncode, 0)
+            self.assertIn(b"--force", help_text.stdout)
+            self.assertNotIn(b"Authentication required", help_text.stdout + help_text.stderr)
+
     def test_preview_and_cancel_never_submit(self):
         with patch.object(gpu, "approve", return_value=False) as approve, \
                 patch.object(subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()) as out:

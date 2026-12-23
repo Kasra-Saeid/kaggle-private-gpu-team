@@ -15,9 +15,11 @@ Open Codex on your computer and paste the whole prompt below. It includes the re
 Install this skill for my user account so I can use it across projects:
 https://github.com/Kasra-Saeid/kaggle-private-gpu-team
 
-Check my OS and prerequisites. Install the repository in
-~/.agents/skills/kaggle-private-gpu-team using Git or the ZIP download.
-Reuse any existing installation and connections. Preserve local changes.
+Check my OS, prerequisites and existing Codex skills. Reuse a working
+installation and connections. Preserve local changes. For a new install,
+clone or extract the repository into the active Codex home under
+skills/kaggle-private-gpu-team (CODEX_HOME, default ~/.codex).
+Verify Codex can discover the skill in a fresh session when possible.
 Read SKILL.md and references/setup.md directly and continue in this chat.
 Run the bootstrap and checks as needed. Handle the technical steps yourself.
 
@@ -43,12 +45,13 @@ On Windows, use the [Python installer](https://www.python.org/downloads/) with T
 
 ## Manual installation
 
-Copy the HTTPS clone URL from **Code → HTTPS** on this repository. Run one block below. If the destination exists, inspect it first. Never overwrite an unrelated skill.
+If Codex already lists this skill (including installs under ~/.agents/skills), skip cloning and use its existing path. Otherwise, copy the HTTPS clone URL from **Code → HTTPS** on this repository. Run one block below. If the destination exists, inspect it first. Never overwrite an unrelated skill.
 
 ### Windows PowerShell
 
 ```powershell
-$skill = Join-Path $HOME ".agents/skills/kaggle-private-gpu-team"
+$codexRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME ".codex" }
+$skill = Join-Path $codexRoot "skills/kaggle-private-gpu-team"
 $url = Read-Host "Paste the HTTPS clone URL"
 git clone -- $url $skill
 py -3 -I "$skill/scripts/bootstrap.py"
@@ -60,7 +63,7 @@ Invoke-TeamGpu doctor
 ### macOS or Linux desktop
 
 ```bash
-skill="$HOME/.agents/skills/kaggle-private-gpu-team"
+skill="${CODEX_HOME:-$HOME/.codex}/skills/kaggle-private-gpu-team"
 printf 'Paste the HTTPS clone URL: '
 read -r url
 git clone -- "$url" "$skill"
@@ -70,7 +73,7 @@ Invoke-TeamGpu() { "$python" -I "$skill/scripts/team.py" "$@"; }
 Invoke-TeamGpu doctor
 ```
 
-**ZIP option.** Download the repository ZIP and extract the directory containing SKILL.md to the exact skill path above. Skip the URL and clone lines. Run the remaining lines. The shell variables and function last for the current terminal session. In a new terminal, redefine only the skill path, interpreter path and function. Codex uses absolute paths and needs no shell function.
+**ZIP option.** Download the repository ZIP and extract the directory containing SKILL.md to the exact skill path above. Skip the URL and clone lines. Run the remaining lines. If Windows has no py launcher, use python in place of py -3 after verifying its version. The shell variables and function last for the current terminal session. In a new terminal, redefine only the Codex root, skill path, interpreter path and function. Codex uses absolute paths and needs no shell function.
 
 The doctor should report the Kaggle version and Tk version. It does not sign in or submit a job. Start a new Codex session. If the skill is missing, restart Codex and check that SKILL.md is directly inside the named folder. See [Codex skill discovery](https://developers.openai.com/codex/skills/).
 

@@ -26,7 +26,13 @@ def isolate(home):
 
 
 def cli(*args, **kwargs):
-    return subprocess.run([sys.executable, "-I", "-m", "kaggle", *args], **kwargs)
+    # The module launcher can print an authentication error before parsing login.
+    executable = Path(sys.executable).with_name("kaggle.exe" if os.name == "nt" else "kaggle")
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
+    env["PYTHONNOUSERSITE"] = "1"
+    if not executable.is_file():
+        raise SystemExit("Missing Kaggle CLI. Run bootstrap.py --repair.")
+    return subprocess.run([str(executable), *args], env=env, **kwargs)
 
 
 def account(config):
